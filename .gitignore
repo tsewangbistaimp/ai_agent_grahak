@@ -1,5 +1,8 @@
 # Private business data. Never put these on GitHub.
 *.json
+!package.json
+!package-lock.json
+!vercel.json
 *.jsonl
 *.tmp
 approved_*.txt
@@ -14,3 +17,6 @@ venv/
 .venv/
 __pycache__/
 .DS_Store
+node_modules/
+public/
+.vercel/

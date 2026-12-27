@@ -1,0 +1,7 @@
+.login{min-height:100vh;display:grid;place-items:center;padding:24px;background:radial-gradient(60% 50% at 50% 45%,#1b2a8a66,transparent),#050815}
+.login form,.login section{width:min(100%,360px);display:grid;gap:14px}
+.login [hidden]{display:none}
+.login h1{font-size:30px;margin-bottom:8px}
+.login input{width:100%;padding:13px 16px;border-radius:14px;border:1px solid #6d7bd0;background:#0b1230;font-size:17px}
+.login .glow{justify-content:center;text-align:center;min-height:48px}
+#said{min-height:1.5em;color:#ffb4a8}

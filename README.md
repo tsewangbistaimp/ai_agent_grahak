@@ -16,7 +16,27 @@ You talk to one Manager, and the Manager gives work to 6 AI agents. You check an
 - `grahak_manager.py`: the Terminal version, with the Manager and all 6 agents.
 - `app/`: the code of the phone and computer app. It runs as a private page inside a Claude account. If you open `app/index.html` straight from your computer, the AI will not answer.
 
-The two versions do not share saved work.
+- `web/`, `api/` and `lib/`: the login, the database and the secret key for your own website on Vercel. The website uses the same `app/`.
+
+The versions do not share saved work.
+
+## Put it on Vercel
+
+1. Import this repository in Vercel. The settings are already in `vercel.json`.
+2. In the Vercel project, open **Storage** and add **Upstash for Redis**. It keeps your saved work.
+3. Open **Settings**, then **Environment Variables**, and add:
+
+   | Name | Value |
+   | --- | --- |
+   | `APP_PASSWORD` | The password you will log in with, 12 letters or longer |
+   | `ANTHROPIC_API_KEY` | Your Claude API key. Every question uses your API credit |
+   | `DAILY_LIMIT` | You can skip this. The most questions in one day (100 if you skip it) |
+
+4. Redeploy, then open the website and log in. If something is missing, the website tells you what.
+
+Vercel's free Hobby plan is only for personal or non-commercial use. For a business, you need Pro.
+
+To test a change on your computer: `npm ci`, then `npm test`.
 
 ## Start the Terminal version (Mac)
 
@@ -46,4 +66,4 @@ Type `quit` to stop.
 
 ## Keep private things private
 
-Never put your API key in these files. Your saved chats, facts and approved work stay on your computer. The `.gitignore` file tells Git to leave them out.
+Never put your API key in these files. With the Terminal version, your saved chats, facts and approved work stay on your computer. On the website, they are in your own database. The `.gitignore` file tells Git to leave them out.
