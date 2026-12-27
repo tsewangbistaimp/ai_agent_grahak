@@ -3,8 +3,8 @@
 const Voice = (() => {
   const box = document.getElementById('voice'), Browser = window.SpeechRecognition || window.webkitSpeechRecognition;
   const WORDS = {
-    ne: { name: 'नेपाली', code: 'ne-NP', open: 'सुन्दैछु… बोल्नुहोस्', start: 'माइक खुल्दैछ…', nothing: 'केही सुनिएन। फेरि बोल्नुहोस्।', send: 'पठाउनुहोस्', cancel: 'रद्द', again: 'फेरि बोल्नुहोस्', reply: 'अब बोल्नुहोस्', end: 'कुराकानी बन्द', voice: 'म्यानेजरको आवाज', auto: 'आफै छान्ने', sample: 'नमस्ते! म तपाईंको म्यानेजर हुँ।' },
-    en: { name: 'English', code: 'en-US', open: 'Listening… please speak', start: 'Opening the microphone…', nothing: 'I heard nothing. Please try again.', send: 'Send', cancel: 'Cancel', again: 'Speak again', reply: 'Speak now', end: 'End talk', voice: "The Manager's voice", auto: 'Automatic', sample: 'Hello! I am your Manager.' },
+    ne: { name: 'नेपाली', codes: ['ne-NP', 'ne', 'hi-IN'], open: 'सुन्दैछु… बोल्नुहोस्', start: 'माइक खुल्दैछ…', nothing: 'केही सुनिएन। फेरि बोल्नुहोस्।', send: 'पठाउनुहोस्', cancel: 'रद्द', again: 'फेरि बोल्नुहोस्', reply: 'अब बोल्नुहोस्', end: 'कुराकानी बन्द', voice: 'म्यानेजरको आवाज', auto: 'आफै छान्ने', sample: 'नमस्ते! म तपाईंको म्यानेजर हुँ।' },
+    en: { name: 'English', codes: ['en-US'], open: 'Listening… please speak', start: 'Opening the microphone…', nothing: 'I heard nothing. Please try again.', send: 'Send', cancel: 'Cancel', again: 'Speak again', reply: 'Speak now', end: 'End talk', voice: "The Manager's voice", auto: 'Automatic', sample: 'Hello! I am your Manager.' },
   };
   const get = async (name) => { try { return (await window.claude?.use(name)) || null; } catch { return null; } };
   let claudeEars = null, claudeVoice = null, claudeLangs = [];
@@ -15,7 +15,10 @@ const Voice = (() => {
   let lang = 'ne', turn = 0, now = null, done = null;
   let talking = false, answer = ''; // talking: after the Manager answers, listen again
   try { lang = localStorage.getItem('voice-lang') === 'en' ? 'en' : 'ne'; } catch { /* no saved choice */ }
-  const bad = new Set(); // ways of listening that failed on this device
+  // One problem must not close the microphone for good: you can fix it and press Speak again.
+  const bad = new Set(); // Claude's ears, if they failed here and the browser can listen instead
+  const code = { ne: 0, en: 0 }; // which language code this browser accepts. Hindi is the last try for Nepali.
+  let reason = ''; // the browser's own word for the last problem
 
   // ---------- Listening ----------
   // Google's ears in Chrome know Nepali. Claude's ears are used first for English.
@@ -53,14 +56,27 @@ const Voice = (() => {
       if (code === 'nothing') return show('nothing');
       if (code === 'later') return show('later');
       if (byItself) return show('tap');
-      bad.add(`${way}-${lang}`);
-      show(ways().length ? 'other' : code === 'blocked' ? 'blocked' : 'none');
+      if (way === 'claude' && Browser) { bad.add(`claude-${lang}`); return show('other'); }
+      show(HELP[code] ? code : 'failed');
     };
+    const browserFail = async (error) => {
+      if (error === 'aborted' || me !== turn) return;
+      if (error === 'no-speech') return fail('nothing');
+      reason = error;
+      if (error === 'language-not-supported' && WORDS[lang].codes[code[lang] + 1]) { code[lang]++; turn++; return listen(byItself); }
+      if (byItself) return fail(error);
+      const ours = ++turn; // the end of this try must not close the panel while we look for the reason
+      const found = error === 'not-allowed' || error === 'audio-capture' ? await whyNoMicrophone() : error;
+      if (ours !== turn) return; // you closed the panel or tried again
+      now = null;
+      show(HELP[found] ? found : 'failed');
+    };
+    reason = '';
     show('start');
 
     if (way === 'browser') {
       const r = new Browser();
-      Object.assign(r, { lang: WORDS[lang].code, interimResults: true, continuous: false });
+      Object.assign(r, { lang: WORDS[lang].codes[code[lang]], interimResults: true, continuous: false });
       r.onstart = () => me === turn && show('open');
       r.onresult = (e) => {
         if (me !== turn) return;
@@ -68,7 +84,7 @@ const Voice = (() => {
         for (const x of e.results) { if (x.isFinal) settled += x[0].transcript; else guess += x[0].transcript; }
         heard();
       };
-      r.onerror = (e) => { if (e.error !== 'aborted') fail(e.error === 'no-speech' ? 'nothing' : e.error === 'not-allowed' ? 'blocked' : e.error); };
+      r.onerror = (e) => browserFail(e.error);
       r.onend = end;
       now = { send: () => r.stop(), drop: () => { turn++; r.abort(); } };
       try { r.start(); } catch { fail('failed'); }
@@ -91,11 +107,32 @@ const Voice = (() => {
     });
   }
 
+  // The browser only says "not allowed". This finds out who said no: this page, the computer, or nobody.
+  async function whyNoMicrophone() {
+    try {
+      const sound = await navigator.mediaDevices.getUserMedia({ audio: true });
+      sound.getTracks().forEach((t) => t.stop());
+      return 'allowed';
+    } catch (e) {
+      reason += `, ${e.name}: ${e.message}`;
+      if (e.name === 'NotFoundError') return 'missing';
+      if (e.name === 'NotReadableError') return 'later';
+      return /system/i.test(e.message) ? 'computer' : 'blocked';
+    }
+  }
+
   // ---------- The panel ----------
   const HELP = {
     tap: ['Your turn', 'Press Speak again, then talk.'],
-    none: ['Voice does not work here', 'In Nepali it works best in the Chrome browser. Open this app in Chrome. On a phone, you can also tap the box and use the microphone on your keyboard.'],
-    blocked: ['The microphone is blocked', 'Allow the microphone for this page, then reload it and try again. If you just pressed Allow, press Speak again after the page reloads.'],
+    none: ['This browser cannot listen', 'Open this page in Google Chrome. On a phone, you can also tap the box and use the microphone on your keyboard.'],
+    blocked: ['The microphone is blocked for this page', 'Press the icon on the left of the web address, turn Microphone on, then press Speak again.'],
+    computer: ['Your computer blocks the microphone', 'On a Mac: open System Settings, Privacy & Security, Microphone, and turn on Google Chrome. Then close Chrome completely and open it again.'],
+    missing: ['No microphone found', 'Connect a microphone or headset, then press Speak again.'],
+    allowed: ['The microphone works now', 'Press Speak again, then talk.'],
+    network: ['Chrome could not reach the voice service', 'Google turns your voice into text over the internet. Check your internet, turn off any VPN or ad blocker for this page, then press Speak again. Browsers such as Brave or Arc may not have this service.'],
+    'service-not-allowed': ['This browser does not allow the voice service', 'Open this page in Google Chrome, in a normal window.'],
+    'language-not-supported': ['This browser does not know this language', 'Update Google Chrome, or choose the other language above.'],
+    failed: ['That did not work', 'Press Speak again. If it happens again, send the reason below to Claude.'],
     other: ['That did not work', 'There is one more way to listen on this device. Press Speak again.'],
     later: ['The microphone is busy', 'Wait a few seconds, then press Speak again.'],
   };
@@ -140,7 +177,7 @@ const Voice = (() => {
     foot.append(el('button', 'chip', w.cancel, cancel));
     if (step === 'open') foot.append(el('button', 'go yes', w.send, () => now?.send()));
     else if (step !== 'start' && step !== 'none') foot.append(el('button', 'go yes', w.again, () => listen()));
-    panel.append(row, face, ...(answer && step !== 'none' ? [el('p', 'help', answer)] : []), said, ...(HELP[step] ? [el('p', 'help', HELP[step][1])] : []), voicePicker(), foot);
+    panel.append(row, face, ...(answer && step !== 'none' ? [el('p', 'help', answer)] : []), said, ...(HELP[step] ? [el('p', 'help', HELP[step][1])] : []), ...(reason && HELP[step] ? [el('small', '', `Reason: ${reason}`)] : []), voicePicker(), foot);
     box.replaceChildren(panel);
     box.className = 'on';
     foot.lastChild.focus({ preventScroll: true });
