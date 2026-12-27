@@ -170,7 +170,7 @@ form.bar,.bar.review,.bar.end{display:flex;align-items:flex-end;gap:8px;backgrou
 .listen{display:flex;align-items:center;gap:7px;min-height:44px;margin:2px 0 -10px;color:var(--soft);font-size:15px}.listen:hover{color:var(--text)}.listen .i,.listen .ic{width:18px;height:18px}
 #voice{color-scheme:light;color:var(--text)}
 #voice.on{position:fixed;inset:0;z-index:7;display:grid;place-items:center;padding:16px;background:#04060fb8}
-#voice.say{position:fixed;z-index:6;left:50%;bottom:104px;transform:translateX(-50%)}
+#voice.say{display:flex;gap:8px;position:fixed;z-index:6;left:50%;bottom:104px;transform:translateX(-50%)}
 .hush{background:var(--lime)!important;color:#161a05;box-shadow:0 8px 28px #0005}
 .panel{width:min(100%,460px);max-height:100%;overflow:auto;background:var(--paper);border-radius:34px;padding:22px;display:grid;justify-items:center;gap:18px;text-align:center}
 .langs{display:flex;gap:4px;background:#c9cac1;border-radius:24px;padding:4px}
@@ -212,3 +212,6 @@ form.bar,.bar.review,.bar.end{display:flex;align-items:flex-end;gap:8px;backgrou
 @media(max-width:460px){.tell{flex-wrap:wrap;border-radius:22px}.tell input{min-height:48px}.glow{justify-content:center;flex:1 1 100%}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 .out{min-height:32px;padding:0 6px;color:#b9c1e4;text-decoration:underline;text-underline-offset:3px}
+.pick{display:grid;gap:4px;width:100%;font-size:14px;color:var(--soft)}
+.pick select{width:100%;min-height:44px;padding:0 12px;border:0;border-radius:14px;background:#fff;color:var(--text);font:inherit;font-size:16px}
+#voice .help+.heard{margin-top:-6px}

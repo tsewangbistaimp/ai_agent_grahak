@@ -238,7 +238,8 @@
 
   const speakUp = () => { if (M.busy) return toast('The Manager is still thinking.'); if (!loaded) return toast('Your saved work is still loading.'); Voice.talk((text, lang) => tellManager(text, lang)); };
   const mic = () => h('button.mic', { type: 'button', onclick: speakUp, 'aria-label': 'Speak to the Manager in Nepali or English', title: 'Speak in Nepali or English' }, ic('mic'));
-  async function readAloud(text) { if (!(await Voice.say(text))) toast('This device has no voice for this language. Please read the answer.'); }
+  const noVoice = () => toast('This device has no voice for this language. Please read the answer.');
+  async function readAloud(text) { if (!(await Voice.say(text))) noVoice(); }
 
   // voice is ne or en when you spoke, and empty when you typed
   async function tellManager(text, voice = '') {
@@ -259,8 +260,9 @@
       const said = a.reply || `I am giving this job to the ${TEAM[a.give_job_to].name}.`;
       quiet(put('app/chat', { turns: [...S.app.chat.turns, { role: 'assistant', content: said, at: stamp(), ...(a.give_job_to && { to: a.give_job_to }) }] }));
       M.busy = false;
-      if (voice) readAloud(said);
       M.news = profile() ? realNews('manager', facts(), a.new_facts) : [];
+      // Work and new facts need your eyes, so then the microphone stays closed.
+      if (voice) Voice.reply(said, () => !a.give_job_to && !M.news.length && !M.busy && screen === 'manager').then((ok) => ok || noVoice());
       if (a.give_job_to && !M.news.length) { if (screen === 'manager') return startJob(a.give_job_to, a.job || text, { customer: a.customer_message, voice }); toast(`${TEAM[a.give_job_to].name} is ready for this job. Open Manager.`); }
     } catch (e) {
       M.busy = false;
