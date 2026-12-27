@@ -34,6 +34,10 @@ The versions do not share saved work.
 
 4. Redeploy, then open the website and log in. If something is missing, the website tells you what.
 
+**AI is on / AI is off:** this button turns the whole team on or off, on every device. While it is off, the server refuses every question, so the website cannot use your API credit.
+
+**Money used** on the home screen is an estimate: the tokens of each answer times the price in `api/ask.js`. It starts from zero when this version goes live. An answer you stop half way is a guess. The exact cost is in the Claude Console.
+
 Vercel's free Hobby plan is only for personal or non-commercial use. For a business, you need Pro.
 
 To test a change on your computer: `npm ci`, then `npm test`.
