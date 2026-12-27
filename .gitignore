@@ -1,0 +1,16 @@
+# Private business data. Never put these on GitHub.
+*.json
+*.jsonl
+*.tmp
+approved_*.txt
+chatbot_practice.txt
+ad_to_post.txt
+*backup*/
+.env*
+*.key
+
+# Computer files
+venv/
+.venv/
+__pycache__/
+.DS_Store
