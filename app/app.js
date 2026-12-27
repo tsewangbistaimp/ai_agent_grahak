@@ -113,7 +113,7 @@
     refused: 'Claude did not want to write this. Change the words of the job.',
     sampling_disabled: 'Claude is not available for this account.',
   };
-  const why = (e) => { console.error(e); return WHY[e?.code] || 'The work was not finished. Check your internet and try again.'; };
+  const why = (e) => { console.error(e); return e?.say || WHY[e?.code] || 'The work was not finished. Check your internet and try again.'; };
   const stop = (agent) => { jobs[agent]?.ctl?.abort(); };
 
   function factsFor(agent, job) {
@@ -411,7 +411,7 @@
           feed.map((w) => { const id = IDS.find((x) => kindsOf(x).includes(w.kind)); return h('button.ev', { type: 'button', onclick: () => { picked[id] = null; open(id); } }, `${TEAM[id].name}: ${summary(w)[0].toLowerCase()}${w.kind === 'practice' || w.kind === 'publish' ? '' : ' approved'}`, h('small', null, when(w.approved_on))); }),
           !feed.length && !waiting.length && h('p.dim', null, 'Your approved work will show here. Start with the Avatar builder.'))),
       h('.row', null, IDS.slice(3).map(person)),
-      h('footer.foot', null, h('span', null, 'Drafts wait for your approval'), h('span', null, ic('lock'), 'Private to you')));
+      h('footer.foot', null, h('span', null, 'Drafts wait for your approval'), h('span', null, ic('lock'), 'Private to you'), window.logOut && btn('out', 'Log out', () => window.logOut().catch(() => toast('Not logged out. Check your internet and try again.')))));
   }
   const sideButton = (name, label) => h(`button.nav${screen === name ? '.on' : ''}`, { type: 'button', onclick: () => open(name), 'aria-label': label, 'aria-current': screen === name ? 'page' : null }, ic(name), h('span', null, label));
 

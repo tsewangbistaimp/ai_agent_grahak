@@ -89,7 +89,7 @@ const Voice = (() => {
 
   // ---------- The panel ----------
   const HELP = {
-    none: ['Voice does not work here', 'In Nepali it works best in the Chrome browser. Open this app at claude.ai in Chrome. On a phone, you can also tap the box and use the microphone on your keyboard.'],
+    none: ['Voice does not work here', 'In Nepali it works best in the Chrome browser. Open this app in Chrome. On a phone, you can also tap the box and use the microphone on your keyboard.'],
     blocked: ['The microphone is blocked', 'Allow the microphone for this page, then reload it and try again. If you just pressed Allow, press Speak again after the page reloads.'],
     other: ['That did not work', 'There is one more way to listen on this device. Press Speak again.'],
     later: ['The microphone is busy', 'Wait a few seconds, then press Speak again.'],
