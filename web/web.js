@@ -2,6 +2,7 @@
 // asking the AI and keeping your saved work. Both go to our own server in api/.
 {
   const SAY = {
+    off: 'Your AI team is off. Turn it on with the button at the top, then try again.',
     signed_out: 'You are logged out. Reload the page and log in again.',
     not_ready: 'The website is not set up yet. Reload the page to see what is missing.',
     daily_limit: 'You have reached the limit for today. It protects your API credit. Try again tomorrow.',
@@ -23,7 +24,25 @@
   }
 
   // ---------- Asking Claude ----------
-  const sample = { json: async (turns, { signal } = {}) => (await send('/api/ask', 'POST', { turns }, signal)).answer };
+  const sample = {
+    async json(turns, { signal } = {}) {
+      if (team.ready && !team.on) throw problem('off');
+      try { return (await send('/api/ask', 'POST', { turns, day: dayOf() }, signal)).answer; }
+      finally { setTimeout(() => team.load().catch((e) => console.error(e)), signal?.aborted ? 1500 : 0); } // show the new cost
+    },
+  };
+
+  // ---------- The on/off button and the money used ----------
+  const team = window.team = {
+    ready: false, on: false, spent: {}, changed() {},
+    async load() { team.take(await send('/api/team', 'GET')); },
+    async set(on) { team.take(await send('/api/team', 'PUT', { on })); },
+    take({ on, spent }) {
+      const before = JSON.stringify([team.ready, team.on, team.spent]);
+      Object.assign(team, { ready: true, on, spent });
+      if (before !== JSON.stringify([true, on, spent])) team.changed();
+    },
+  };
 
   // ---------- Saved work ----------
   const watching = {}; // box name: { tell, last }
@@ -48,7 +67,7 @@
     collection: (name) => ({
       onSnapshot(tell, fail) {
         watching[name] = { tell, last: null };
-        reading ||= Promise.resolve().then(load); // all boxes come in one answer
+        reading ||= Promise.resolve().then(() => { team.load().catch((e) => console.error(e)); return load(); }); // all boxes come in one answer
         reading.catch((e) => {
           if (['signed_out', 'not_ready'].includes(e.code)) location.replace('login.html');
           else fail(e);
@@ -61,6 +80,7 @@
     if (document.visibilityState !== 'visible' || !reading) return;
     for (const name in watching) watching[name].last = null;
     load().catch((e) => console.error(e));
+    team.load().catch((e) => console.error(e));
   });
 
   window.claude = { use: async (name) => ({ db, sample })[name] || null };

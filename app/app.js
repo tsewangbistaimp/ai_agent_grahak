@@ -237,7 +237,34 @@
   }
 
   const speakUp = () => { if (M.busy) return toast('The Manager is still thinking.'); if (!loaded) return toast('Your saved work is still loading.'); Voice.talk((text, lang) => tellManager(text, lang)); };
-  const mic = () => h('button.mic', { type: 'button', onclick: speakUp, 'aria-label': 'Speak to the Manager in Nepali or English', title: 'Speak in Nepali or English' }, ic('mic'));
+  const mic = () => aiOn() && h('button.mic', { type: 'button', onclick: speakUp, 'aria-label': 'Speak to the Manager in Nepali or English', title: 'Speak in Nepali or English' }, ic('mic'));
+
+  // ---------- The on/off button and the money (only on the website, where questions cost API credit) ----------
+  const team = window.team;
+  const aiOn = () => !team || team.on;
+  const dollars = (n) => (n > 0 && n < 0.01 ? 'under $0.01' : `$${n.toFixed(2)}`);
+  let flipping = false;
+  async function flip() {
+    if (flipping) return;
+    flipping = true;
+    const on = !team.on;
+    if (!on) { M.ctl?.abort(); IDS.forEach(stop); Voice.turnOn(false); } // stop at once, also work that is running
+    try { await team.set(on); toast(on ? 'Your AI team is on.' : 'Your AI team is off. It cannot use your Claude credit now.'); }
+    catch (e) { console.error(e); toast(e.say || 'The button did not work. Check your internet and try again.'); }
+    flipping = false;
+    Voice.turnOn(aiOn());
+    render();
+  }
+  if (team) team.changed = () => { Voice.turnOn(aiOn()); fresh(); };
+  const power = () => team?.ready && h(`button.power${team.on ? '.on' : ''}`, { type: 'button', role: 'switch', 'aria-checked': String(team.on), 'aria-label': 'AI team', title: team.on ? 'Turn the AI team off' : 'Turn the AI team on', onclick: flip }, h('i'), h('span', null, team.on ? 'AI is on' : 'AI is off'));
+  function money() {
+    if (!team?.ready) return null;
+    const today = dayOf(), first = Object.keys(team.spent).sort()[0];
+    const sum = (start) => dollars(Object.entries(team.spent).reduce((n, [d, x]) => n + (d.startsWith(start) ? x : 0), 0));
+    return h('section.glass.money', null, h('h2', null, 'Money used'),
+      h('p', null, h('b', null, sum(today)), h('small', null, 'today')), h('p', null, h('b', null, sum(today.slice(0, 7))), h('small', null, 'this month')), h('p', null, h('b', null, sum('')), h('small', null, first ? `since ${first}` : 'in total')),
+      h('small', null, 'Claude credit used by this website. This is an estimate. ', h('a', { href: 'https://platform.claude.com/', target: '_blank', rel: 'noopener' }, 'See the exact cost')));
+  }
   const noVoice = () => toast('This device has no voice for this language. Please read the answer.');
   async function readAloud(text) { if (!(await Voice.say(text))) noVoice(); }
 
@@ -398,7 +425,7 @@
     return h('.home', null,
       h('nav.side', null, sideButton('home', 'Home'), sideButton('manager', 'Manager'), sideButton('facts', 'Facts')),
       h('header.top', null, h('.brand', null, h('span.mark', { html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M12 2l8.5 5v10L12 22l-8.5-5V7Z"/><path d="M16 9.5A4.5 4.5 0 1 0 16 15v-3h-3.5"/></svg>' }), 'Grahak Manager'),
-        h('.hello', null, h('p', null, hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'), h('small', null, profile()?.business || 'Your business is not set up yet'))),
+        h('.hello', null, h('p', null, hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'), h('small', null, profile()?.business || 'Your business is not set up yet')), power()),
       h('.row', null, IDS.slice(0, 3).map(person)),
       h('.mid', null,
         h('section.glass.over', null, h('h2', null, 'Team overview'), h('small', null, 'How many times each agent worked'),
@@ -413,6 +440,7 @@
           feed.map((w) => { const id = IDS.find((x) => kindsOf(x).includes(w.kind)); return h('button.ev', { type: 'button', onclick: () => { picked[id] = null; open(id); } }, `${TEAM[id].name}: ${summary(w)[0].toLowerCase()}${w.kind === 'practice' || w.kind === 'publish' ? '' : ' approved'}`, h('small', null, when(w.approved_on))); }),
           !feed.length && !waiting.length && h('p.dim', null, 'Your approved work will show here. Start with the Avatar builder.'))),
       h('.row', null, IDS.slice(3).map(person)),
+      money(),
       h('footer.foot', null, h('span', null, 'Drafts wait for your approval'), h('span', null, ic('lock'), 'Private to you'), window.logOut && btn('out', 'Log out', () => window.logOut().catch(() => toast('Not logged out. Check your internet and try again.')))));
   }
   const sideButton = (name, label) => h(`button.nav${screen === name ? '.on' : ''}`, { type: 'button', onclick: () => open(name), 'aria-label': label, 'aria-current': screen === name ? 'page' : null }, ic(name), h('span', null, label));
@@ -423,7 +451,7 @@
       h('.frame', null,
         h('button.x', { type: 'button', onclick: () => open('home'), 'aria-label': 'Close and go home' }, ic('close')),
         h('h1.tab', null, name, h('span.curve', { html: '<svg viewBox="0 0 90 60" preserveAspectRatio="none"><path d="M0 0C46 0 40 60 90 60H0Z" fill="currentColor"/></svg>' })),
-        h('nav.pills', null, ['manager', ...IDS, 'facts'].map((id) => h(`button.pill${screen === id ? '.on' : ''}`, { type: 'button', onclick: () => open(id), 'aria-current': screen === id ? 'page' : null }, ic(id), h('span', null, { manager: 'Manager', facts: 'Facts', avatar: 'Avatar', ads: 'Ads', messages: 'Messages', reels: 'Reels', chatbot: 'Chatbot', publisher: 'Publisher' }[id]))))),
+        h('nav.pills', null, ['manager', ...IDS, 'facts'].map((id) => h(`button.pill${screen === id ? '.on' : ''}`, { type: 'button', onclick: () => open(id), 'aria-current': screen === id ? 'page' : null }, ic(id), h('span', null, { manager: 'Manager', facts: 'Facts', avatar: 'Avatar', ads: 'Ads', messages: 'Messages', reels: 'Reels', chatbot: 'Chatbot', publisher: 'Publisher' }[id])))), power()),
       h('main.body', { id: 'body' }, body), bar && h('.dock', null, bar));
   }
   const box = (id, placeholder, label, go, iconName, extra) => h('form.bar', { onsubmit: (e) => { e.preventDefault(); go(); } },
@@ -516,7 +544,7 @@
     const turns = S.app.chat?.turns || [];
     return sheet('Manager', [h('.chatbox', null,
       !turns.length && h('.empty', null, art('manager'), h('h2', null, 'Tell me what you need'), h('p', null, 'I choose the right agent and give it the job. Write or press the microphone and speak, in Nepali or English.')),
-      h('.chat', null, turns.map((t) => h(`p.line.${t.role === 'user' ? 'customer' : 'bot'}`, null, t.content, t.role !== 'user' && btn('listen', 'Listen', () => readAloud(t.content), 'sound'), t.to && TEAM[t.to] && btn('chip', `Open ${TEAM[t.to].name}`, () => open(t.to), 'go')))),
+      h('.chat', null, turns.map((t) => h(`p.line.${t.role === 'user' ? 'customer' : 'bot'}`, null, t.content, t.role !== 'user' && aiOn() && btn('listen', 'Listen', () => readAloud(t.content), 'sound'), t.to && TEAM[t.to] && btn('chip', `Open ${TEAM[t.to].name}`, () => open(t.to), 'go')))),
       M.busy && h('.dots', null, h('p.line.bot', null, 'Thinking…'), btn('chip', 'Stop', () => M.ctl.abort(), 'stop')), M.error && h('p.warn', { role: 'alert' }, M.error),
       M.news.length > 0 && newsCard(M.news, facts().answers, () => { saveNews('manager', M.news); M.news = []; render(); }, () => { M.news = []; render(); })),
       turns.length > 0 && !M.busy && h('.chips.mid', null, btn('chip', 'Clear this chat', () => { quiet(put('app/chat', { turns: [] })); render(); }))],

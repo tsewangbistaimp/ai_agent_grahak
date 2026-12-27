@@ -14,7 +14,7 @@ const turns = [{ role: 'user', content: 'hi' }];
 const out = {};
 
 test('without a login nothing works, and Claude is never asked', async () => {
-  for (const [path, method, body] of [['/api/data', 'GET'], ['/api/data', 'PUT', { path: 'work/a', data: {} }], ['/api/data', 'DELETE', { path: 'work/a' }], ['/api/ask', 'POST', { turns }]]) {
+  for (const [path, method, body] of [['/api/data', 'GET'], ['/api/data', 'PUT', { path: 'work/a', data: {} }], ['/api/data', 'DELETE', { path: 'work/a' }], ['/api/ask', 'POST', { turns }], ['/api/team', 'GET'], ['/api/team', 'PUT', { on: true }]]) {
     for (const c of ['', '__Host-grahak=9999999999999.fake', '__Host-grahak=9999999999999.']) assert.equal((await call(path, method, body, { cookie: c })).status, 401);
   }
   assert.equal(site.asked.length, 0);
@@ -75,6 +75,27 @@ test('problems with Claude become clear codes, without the key or details', asyn
     [{ status: 400, error: { type: 'invalid_request_error', message: 'Your credit balance is too low' } }, 'no_credit'],
     [{ status: 500, error: { type: 'api_error', message: 'secret detail' } }, 'server'],
   ]) { claudeSays = says; assert.deepEqual((await call('/api/ask', 'POST', { turns })).data, { error: code }); }
+});
+
+test('when the team is off, Claude is never asked, on any device', async () => {
+  claudeSays = { text: '{}' };
+  assert.equal((await call('/api/team')).data.on, true);
+  assert.equal((await call('/api/team', 'PUT', { on: 'no' })).status, 400);
+  assert.equal((await call('/api/team', 'PUT', { on: false })).data.on, false);
+  const before = site.asked.length;
+  assert.deepEqual(await call('/api/ask', 'POST', { turns }).then((r) => [r.status, r.data.error]), [403, 'off']);
+  assert.equal(site.asked.length, before);
+  assert.equal((await call('/api/team', 'PUT', { on: true })).data.on, true);
+  assert.equal((await call('/api/ask', 'POST', { turns })).status, 200);
+});
+
+test('the cost is added to the right day', async () => {
+  const today = new Date().toISOString().slice(0, 10), tomorrow = new Date(Date.now() + 864e5).toISOString().slice(0, 10);
+  site.store.delete('grahak:spent');
+  claudeSays = { text: '{}' }; // 1000 tokens in and 300 out: $0.002 + $0.003
+  await call('/api/ask', 'POST', { turns, day: tomorrow });
+  for (const day of [today, '2001-01-01', 'total']) await call('/api/ask', 'POST', { turns, day });
+  assert.deepEqual((await call('/api/team')).data.spent, { [tomorrow]: 0.005, [today]: 0.015 });
 });
 
 test('the daily limit protects the API credit', async () => {

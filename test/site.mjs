@@ -13,6 +13,8 @@ export async function startSite({ claude, port = 0 }) {
   const run = ([name, key, ...a]) => ({
     SET: () => (store.has(key) ? null : (store.set(key, a[0]), 'OK')), // only used with NX
     INCR: () => { const n = +store.get(key) + 1; store.set(key, String(n)); return n; },
+    HGET: () => box(key).get(a[0]) ?? null,
+    HINCRBY: () => { const n = Number(box(key).get(a[0]) || 0) + Number(a[1]); box(key).set(a[0], String(n)); return n; },
     HGETALL: () => [...box(key)].flat(),
     HSET: () => { box(key).set(a[0], a[1]); return 1; },
     HDEL: () => +box(key).delete(a[0]),
@@ -31,17 +33,17 @@ export async function startSite({ claude, port = 0 }) {
     if (status) return res.writeHead(status, { 'Content-Type': 'application/json', 'x-should-retry': 'false' }).end(JSON.stringify({ type: 'error', error }));
     res.writeHead(200, { 'Content-Type': 'text/event-stream' });
     const event = (e) => res.write(`event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`);
-    event({ type: 'message_start', message: { id: 'msg_1', type: 'message', role: 'assistant', model: body.model, content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } } });
+    event({ type: 'message_start', message: { id: 'msg_1', type: 'message', role: 'assistant', model: body.model, content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 1000, output_tokens: 1 } } });
     event({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } });
     event({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } });
     event({ type: 'content_block_stop', index: 0 });
-    event({ type: 'message_delta', delta: { stop_reason, stop_sequence: null }, usage: { output_tokens: 1 } });
+    event({ type: 'message_delta', delta: { stop_reason, stop_sequence: null }, usage: { output_tokens: 300 } });
     event({ type: 'message_stop' });
     res.end();
   });
 
   Object.assign(process.env, { APP_PASSWORD: 'a-long-test-password', ANTHROPIC_API_KEY: 'test-key', ANTHROPIC_BASE_URL: ai.url, MY_KV_REST_API_URL: db.url, MY_KV_REST_API_TOKEN: 'db-token' });
-  const api = Object.fromEntries(await Promise.all(['login', 'data', 'ask'].map(async (n) => [n, await import(`../api/${n}.js`)])));
+  const api = Object.fromEntries(await Promise.all(['login', 'data', 'ask', 'team'].map(async (n) => [n, await import(`../api/${n}.js`)])));
   const { headers } = JSON.parse(await readFile(new URL('../vercel.json', import.meta.url))).headers[0];
   const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
 

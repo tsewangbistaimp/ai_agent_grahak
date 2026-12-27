@@ -13,6 +13,12 @@ const Voice = (() => {
   window.speechSynthesis?.getVoices(); // the browser needs a moment to find its voices
 
   let lang = 'ne', turn = 0, now = null, done = null;
+  // When the AI team is off: no microphone, and nothing is read aloud.
+  let power = true;
+  function turnOn(yes) {
+    if (power && !yes) { cancel(); quiet(); }
+    power = yes;
+  }
   let talking = false, answer = ''; // talking: after the Manager answers, listen again
   try { lang = localStorage.getItem('voice-lang') === 'en' ? 'en' : 'ne'; } catch { /* no saved choice */ }
   // One problem must not close the microphone for good: you can fix it and press Speak again.
@@ -26,6 +32,7 @@ const Voice = (() => {
     .filter((w) => !bad.has(`${w}-${lang}`) && (w === 'browser' ? Browser : claudeEars));
 
   function talk(whenHeard) { // call this straight from a click
+    if (!power) return;
     quiet();
     talking = true; answer = '';
     done = whenHeard;
@@ -38,13 +45,14 @@ const Voice = (() => {
     now?.drop();
     const me = ++turn, way = ways()[0];
     if (!way) return show('none');
-    let settled = '', guess = '', timer;
+    let settled = '', guess = '', timer, sound = 'no sound'; // what the browser noticed, for the Reason line
     const text = () => `${settled}${guess}`.trim();
     const heard = () => { const el = document.getElementById('heard'); if (el) el.textContent = text() || WORDS[lang].open; };
+    const nothing = () => { reason = way === 'browser' ? `nothing heard, ${sound}` : 'nothing heard'; show(way === 'browser' && sound === 'no sound' ? 'silent' : 'nothing'); };
     const end = () => {
       if (me !== turn) return;
       turn++; now = null; clearTimeout(timer);
-      if (!text()) return show('nothing');
+      if (!text()) return nothing();
       hide();
       done(text(), lang);
     };
@@ -53,13 +61,14 @@ const Voice = (() => {
       clearTimeout(timer);
       if (text()) return end();
       turn++; now = null;
-      if (code === 'nothing') return show('nothing');
+      if (code === 'nothing') return nothing();
       if (code === 'later') return show('later');
       if (byItself) return show('tap');
       if (way === 'claude' && Browser) { bad.add(`claude-${lang}`); return show('other'); }
       show(HELP[code] ? code : 'failed');
     };
     const browserFail = async (error) => {
+      clearTimeout(timer);
       if (error === 'aborted' || me !== turn) return;
       if (error === 'no-speech') return fail('nothing');
       reason = error;
@@ -77,7 +86,11 @@ const Voice = (() => {
     if (way === 'browser') {
       const r = new Browser();
       Object.assign(r, { lang: WORDS[lang].codes[code[lang]], interimResults: true, continuous: false });
-      r.onstart = () => me === turn && show('open');
+      r.onstart = () => { clearTimeout(timer); if (me === turn) show('open'); };
+      r.onsoundstart = () => { sound = 'some sound'; };
+      r.onspeechstart = () => { sound = 'a voice, but no words'; };
+      // Chrome says nothing at all while it waits for your Allow, so say it here.
+      timer = setTimeout(() => { if (me === turn) { reason = 'the microphone did not open'; show('waiting'); } }, 6000);
       r.onresult = (e) => {
         if (me !== turn) return;
         settled = guess = '';
@@ -86,7 +99,7 @@ const Voice = (() => {
       };
       r.onerror = (e) => browserFail(e.error);
       r.onend = end;
-      now = { send: () => r.stop(), drop: () => { turn++; r.abort(); } };
+      now = { send: () => r.stop(), drop: () => { turn++; clearTimeout(timer); r.abort(); } };
       try { r.start(); } catch { fail('failed'); }
       return;
     }
@@ -124,6 +137,9 @@ const Voice = (() => {
   // ---------- The panel ----------
   const HELP = {
     tap: ['Your turn', 'Press Speak again, then talk.'],
+    nothing: ['', 'Speak a little louder and closer to the microphone, then press Speak again.'],
+    silent: ['No sound came from the microphone', 'On a Mac: open System Settings, Sound, Input. Choose your microphone, then speak and check that the level moves. In Chrome, open Settings, Privacy and security, Site settings, Microphone, and choose the same one.'],
+    waiting: ['The microphone is not open yet', 'If Chrome asks to use the microphone, choose Allow. If you see no question, press the icon on the left of the web address and turn Microphone on. Then press Speak again.'],
     none: ['This browser cannot listen', 'Open this page in Google Chrome. On a phone, you can also tap the box and use the microphone on your keyboard.'],
     blocked: ['The microphone is blocked for this page', 'Press the icon on the left of the web address, turn Microphone on, then press Speak again.'],
     computer: ['Your computer blocks the microphone', 'On a Mac: open System Settings, Privacy & Security, Microphone, and turn on Google Chrome. Then close Chrome completely and open it again.'],
@@ -223,6 +239,7 @@ const Voice = (() => {
 
   // Returns false if this device has no voice for the text. The text is always on the screen too.
   async function say(text) {
+    if (!power) return true;
     quiet();
     const me = ++reading, nepali = /[\u0900-\u097f]/.test(text), words = text.slice(0, 1900), mine = chosen(nepali ? 'ne' : 'en');
     const over = () => { if (me === reading) speaking(false); };
@@ -248,5 +265,5 @@ const Voice = (() => {
       for (const u of parts) speechSynthesis.speak(u);
     });
   }
-  return { talk, say, reply, quiet };
+  return { talk, say, reply, quiet, turnOn };
 })();
