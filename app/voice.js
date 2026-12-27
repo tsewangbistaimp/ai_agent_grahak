@@ -3,8 +3,8 @@
 const Voice = (() => {
   const box = document.getElementById('voice'), Browser = window.SpeechRecognition || window.webkitSpeechRecognition;
   const WORDS = {
-    ne: { name: 'नेपाली', code: 'ne-NP', open: 'सुन्दैछु… बोल्नुहोस्', start: 'माइक खुल्दैछ…', nothing: 'केही सुनिएन। फेरि बोल्नुहोस्।', send: 'पठाउनुहोस्', cancel: 'रद्द', again: 'फेरि बोल्नुहोस्' },
-    en: { name: 'English', code: 'en-US', open: 'Listening… please speak', start: 'Opening the microphone…', nothing: 'I heard nothing. Please try again.', send: 'Send', cancel: 'Cancel', again: 'Speak again' },
+    ne: { name: 'नेपाली', code: 'ne-NP', open: 'सुन्दैछु… बोल्नुहोस्', start: 'माइक खुल्दैछ…', nothing: 'केही सुनिएन। फेरि बोल्नुहोस्।', send: 'पठाउनुहोस्', cancel: 'रद्द', again: 'फेरि बोल्नुहोस्', reply: 'अब बोल्नुहोस्', end: 'कुराकानी बन्द', voice: 'म्यानेजरको आवाज', auto: 'आफै छान्ने', sample: 'नमस्ते! म तपाईंको म्यानेजर हुँ।' },
+    en: { name: 'English', code: 'en-US', open: 'Listening… please speak', start: 'Opening the microphone…', nothing: 'I heard nothing. Please try again.', send: 'Send', cancel: 'Cancel', again: 'Speak again', reply: 'Speak now', end: 'End talk', voice: "The Manager's voice", auto: 'Automatic', sample: 'Hello! I am your Manager.' },
   };
   const get = async (name) => { try { return (await window.claude?.use(name)) || null; } catch { return null; } };
   let claudeEars = null, claudeVoice = null, claudeLangs = [];
@@ -13,6 +13,7 @@ const Voice = (() => {
   window.speechSynthesis?.getVoices(); // the browser needs a moment to find its voices
 
   let lang = 'ne', turn = 0, now = null, done = null;
+  let talking = false, answer = ''; // talking: after the Manager answers, listen again
   try { lang = localStorage.getItem('voice-lang') === 'en' ? 'en' : 'ne'; } catch { /* no saved choice */ }
   const bad = new Set(); // ways of listening that failed on this device
 
@@ -23,12 +24,14 @@ const Voice = (() => {
 
   function talk(whenHeard) { // call this straight from a click
     quiet();
+    talking = true; answer = '';
     done = whenHeard;
     if (!claudeVoice && window.speechSynthesis) speechSynthesis.speak(new SpeechSynthesisUtterance('')); // phones let a page speak only after a tap
     listen();
   }
 
-  function listen() {
+  // byItself: the page opened the microphone after an answer, without a tap. Some phones refuse that.
+  function listen(byItself = false) {
     now?.drop();
     const me = ++turn, way = ways()[0];
     if (!way) return show('none');
@@ -49,6 +52,7 @@ const Voice = (() => {
       turn++; now = null;
       if (code === 'nothing') return show('nothing');
       if (code === 'later') return show('later');
+      if (byItself) return show('tap');
       bad.add(`${way}-${lang}`);
       show(ways().length ? 'other' : code === 'blocked' ? 'blocked' : 'none');
     };
@@ -89,6 +93,7 @@ const Voice = (() => {
 
   // ---------- The panel ----------
   const HELP = {
+    tap: ['Your turn', 'Press Speak again, then talk.'],
     none: ['Voice does not work here', 'In Nepali it works best in the Chrome browser. Open this app in Chrome. On a phone, you can also tap the box and use the microphone on your keyboard.'],
     blocked: ['The microphone is blocked', 'Allow the microphone for this page, then reload it and try again. If you just pressed Allow, press Speak again after the page reloads.'],
     other: ['That did not work', 'There is one more way to listen on this device. Press Speak again.'],
@@ -98,11 +103,27 @@ const Voice = (() => {
     const e = document.createElement(tag);
     if (cls) e.className = cls;
     if (text) e.textContent = text;
-    if (click) { e.type = 'button'; e.onclick = click; }
+    if (click) { e.type = 'button'; e.onclick = () => click(); }
     return e;
   }
+  // The voices come from the device, so every phone and computer has different ones.
+  function voicePicker() {
+    const w = WORDS[lang], list = voicesFor(lang), label = el('label', 'pick', w.voice);
+    if (!list.length) return el('p', 'help', lang === 'ne' ? 'यो फोन वा कम्प्युटरमा नेपाली आवाज छैन। जवाफ लेखेर आउँछ।' : 'This device has no English voice. The answer comes as text.');
+    const pick = document.createElement('select');
+    pick.append(new Option(w.auto, ''), ...list.map((v) => new Option(v.name, v.voiceURI)));
+    pick.value = chosen(lang)?.voiceURI || '';
+    pick.onchange = () => {
+      try { localStorage.setItem(`voice-name-${lang}`, pick.value); } catch { /* not saved */ }
+      picks[lang] = pick.value;
+      now?.drop(); now = null; hide();
+      reply(w.sample, () => true); // hear it, then go on
+    };
+    label.append(pick);
+    return label;
+  }
   function hide() { box.replaceChildren(); box.className = ''; }
-  function cancel() { now?.drop(); now = null; hide(); }
+  function cancel() { talking = false; now?.drop(); now = null; hide(); }
   function show(step) {
     const w = WORDS[lang], live = step === 'open' || step === 'start', panel = el('div', 'panel'), row = el('div', 'langs');
     panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'Speak to the Manager');
@@ -118,8 +139,8 @@ const Voice = (() => {
     const foot = el('div', 'acts');
     foot.append(el('button', 'chip', w.cancel, cancel));
     if (step === 'open') foot.append(el('button', 'go yes', w.send, () => now?.send()));
-    else if (step !== 'start' && step !== 'none') foot.append(el('button', 'go yes', w.again, listen));
-    panel.append(row, face, said, ...(HELP[step] ? [el('p', 'help', HELP[step][1])] : []), foot);
+    else if (step !== 'start' && step !== 'none') foot.append(el('button', 'go yes', w.again, () => listen()));
+    panel.append(row, face, ...(answer && step !== 'none' ? [el('p', 'help', answer)] : []), said, ...(HELP[step] ? [el('p', 'help', HELP[step][1])] : []), voicePicker(), foot);
     box.replaceChildren(panel);
     box.className = 'on';
     foot.lastChild.focus({ preventScroll: true });
@@ -131,7 +152,10 @@ const Voice = (() => {
   function speaking(on) {
     if (box.className === 'on') return;
     box.className = on ? 'say' : '';
-    box.replaceChildren(...(on ? [el('button', 'chip hush', 'Stop the voice', quiet)] : []));
+    box.replaceChildren(...(on ? [
+      ...(talking ? [el('button', 'chip hush', WORDS[lang].reply, () => { quiet(); listen(); })] : []),
+      el('button', 'chip hush', talking ? WORDS[lang].end : 'Stop the voice', () => { talking = false; quiet(); }),
+    ] : []));
   }
   function quiet() {
     reading++;
@@ -139,12 +163,31 @@ const Voice = (() => {
     window.speechSynthesis?.cancel();
     speaking(false);
   }
-  const find = (code) => window.speechSynthesis?.getVoices().find((v) => v.lang.toLowerCase().startsWith(code));
+  const all = (code) => (window.speechSynthesis?.getVoices() || []).filter((v) => v.lang.toLowerCase().startsWith(code));
+  // Few devices have a Nepali voice. A Hindi voice can read the same letters.
+  const voicesFor = (id) => (id === 'ne' ? [...all('ne'), ...all('hi')] : all('en'));
+  const picks = {};
+  function chosen(id) {
+    try { picks[id] ??= localStorage.getItem(`voice-name-${id}`) || ''; } catch { picks[id] ??= ''; }
+    return picks[id] && voicesFor(id).find((v) => v.voiceURI === picks[id]);
+  }
+
+  // Reads the Manager's answer aloud. Then it is your turn again, if goOn says so.
+  async function reply(text, goOn) {
+    answer = text;
+    const saying = say(text), me = reading, ok = await saying;
+    if (!ok) talking = false;
+    if (!ok || !talking || me !== reading) return ok;
+    await new Promise((r) => setTimeout(r, 300)); // so the microphone does not hear the end of the answer
+    if (talking && me === reading && !document.hidden && goOn()) listen(true);
+    else if (me === reading) talking = false;
+    return ok;
+  }
 
   // Returns false if this device has no voice for the text. The text is always on the screen too.
   async function say(text) {
     quiet();
-    const me = ++reading, nepali = /[\u0900-\u097f]/.test(text), words = text.slice(0, 1900);
+    const me = ++reading, nepali = /[\u0900-\u097f]/.test(text), words = text.slice(0, 1900), mine = chosen(nepali ? 'ne' : 'en');
     const over = () => { if (me === reading) speaking(false); };
     const claudeSays = async (language) => {
       speaking(true);
@@ -152,18 +195,21 @@ const Voice = (() => {
       catch (e) { return ['stopped', 'not_granted'].includes(e?.code); } // you said no, so do not use another voice
       finally { over(); }
     };
-    if (claudeVoice && (!nepali || claudeLangs.includes('ne')) && await claudeSays(nepali ? 'ne' : 'en')) return true;
+    if (!mine && claudeVoice && (!nepali || claudeLangs.includes('ne')) && await claudeSays(nepali ? 'ne' : 'en')) return true;
     if (me !== reading) return true;
-    // Few devices have a Nepali voice. A Hindi voice can read the same letters.
-    const voice = nepali ? find('ne') || find('hi') : find('en');
+    const voice = mine || voicesFor(nepali ? 'ne' : 'en')[0];
     if (!voice) return !!(claudeVoice && nepali && claudeLangs.includes('hi') && await claudeSays('hi'));
     return new Promise((ok) => {
-      const u = new SpeechSynthesisUtterance(words);
-      Object.assign(u, { voice, lang: voice.lang, onend: () => { over(); ok(true); }, onerror: (e) => { over(); ok(['canceled', 'interrupted'].includes(e.error)); } });
-      Voice.last = u; // keep it, or some browsers stop in the middle
+      // One sentence at a time, because Chrome can stop in the middle of a long text.
+      const parts = words.split(/(?<=[.!?।])\s+/).filter((x) => x.trim()).map((x) => Object.assign(new SpeechSynthesisUtterance(x), { voice, lang: voice.lang }));
+      if (!parts.length) return ok(true);
+      const end = (fine) => { over(); ok(fine); };
+      parts.at(-1).onend = () => end(true);
+      for (const u of parts) u.onerror = (e) => end(['canceled', 'interrupted'].includes(e.error));
+      Voice.last = parts; // keep them, or some browsers stop in the middle
       speaking(true);
-      speechSynthesis.speak(u);
+      for (const u of parts) speechSynthesis.speak(u);
     });
   }
-  return { talk, say, quiet };
+  return { talk, say, reply, quiet };
 })();
